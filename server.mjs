@@ -11,8 +11,8 @@ const doMac=req=>{
 }
 if(!topico)throw Error('Defina TOPICO')
 const fila=[],abertos=new Map();let ouvinte=null,vistoEm=0,avisadoEm=0,aviso='nenhum'
-const VERSAO=2,REPETE=Number(process.env.REPETE||8000)
-const acordado=()=>!!ouvinte||Date.now()-vistoEm<3000
+const VERSAO=3,REPETE=Number(process.env.REPETE||8000),RECUSADO=Number(process.env.RECUSADO||60000)
+const acordado=()=>!!ouvinte||Date.now()-vistoEm<8000
 const seguro={'cache-control':'no-store','x-robots-tag':'noindex, nofollow','x-content-type-options':'nosniff'}
 const pagina=t=>'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Central da Agência</title><body style="font:16px/1.6 system-ui;max-width:34rem;margin:15vh auto;padding:0 20px"><h1 style="font-size:22px">'+t+'</h1><p>Confira se o Mac está ligado e com internet. Depois, atualize a página.</p></body></html>'
 async function corpo(req,max){let n=0;const p=[];for await(const c of req){n+=c.length;if(n>max)throw Error('grande');p.push(c)}return Buffer.concat(p)}
@@ -21,9 +21,10 @@ function entregar(){
  const o=ouvinte;ouvinte=null;clearTimeout(o.t)
  o.res.end(JSON.stringify(fila.splice(0)))
 }
-// O ntfy pode recusar o aviso do Render. Por isso o navegador de quem visita também avisa (veja espera()).
+// O Mac fica conectado por conta própria. O ntfy é só reserva para quando ele não está: costuma recusar
+// o Render (429, limite por endereço), então após uma recusa espera um minuto.
 function acordar(){
- if(ouvinte||Date.now()-avisadoEm<REPETE)return
+ if(ouvinte||Date.now()-avisadoEm<(/^2|nenhum/.test(aviso)?REPETE:Math.max(REPETE,RECUSADO)))return
  avisadoEm=Date.now()
  fetch(AVISOS+'/'+topico,{method:'POST',body:'acorde',signal:AbortSignal.timeout(10000)}).then(r=>{aviso=String(r.status);if(!r.ok)console.error('aviso recusado',r.status)},e=>{aviso=e.name;console.error('aviso falhou',e.name)})
 }
@@ -32,10 +33,9 @@ setInterval(()=>{if(fila.length)acordar()},Math.min(REPETE,2000)).unref()
 function espera(){
  const n=randomUUID()
  const h='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Central da Agência</title><body style="font:16px/1.6 system-ui;max-width:34rem;margin:15vh auto;padding:0 20px"><h1 id="t" style="font-size:22px">Ligando ao seu Mac…</h1><p id="p">Abre sozinho em alguns segundos.</p><button id="b" hidden style="font:inherit;padding:10px 18px">Tentar de novo</button><noscript>Atualize a página em alguns segundos.</noscript><script nonce="'+n+'">'+
- 'const avisar=()=>fetch('+JSON.stringify(AVISOS+'/'+topico)+',{method:"POST",body:"acorde"}).catch(()=>{});'+
  'const pausa=ms=>new Promise(r=>setTimeout(r,ms));b.onclick=()=>location.reload();'+
- '(async()=>{for(let i=0;i<30;i++){if(i%6===0)avisar();await pausa(i<8?700:2000);try{const r=await fetch("/_ponte/pronto",{cache:"no-store"});if((await r.json()).pronto)return location.reload()}catch{}}t.textContent="O Mac não respondeu";p.textContent="Confira se o Mac está ligado e com internet.";b.hidden=false})()</script></body></html>'
- return [h,"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+n+"'; connect-src 'self' "+new URL(AVISOS).origin+"; base-uri 'none'; frame-ancestors 'none'"]
+ '(async()=>{for(let i=0;i<30;i++){await pausa(i<8?700:2000);try{const r=await fetch("/_ponte/pronto",{cache:"no-store"});if((await r.json()).pronto)return location.reload()}catch{}}t.textContent="O Mac não respondeu";p.textContent="Confira se o Mac está ligado e com internet.";b.hidden=false})()</script></body></html>'
+ return [h,"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+n+"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"]
 }
 http.createServer(async(req,res)=>{
  const fim=(s,t,tipo='text/html; charset=utf-8')=>{if(!res.headersSent){res.writeHead(s,{...seguro,'content-type':tipo});res.end(t)}}
