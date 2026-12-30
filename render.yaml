@@ -6,3 +6,6 @@ services:
     buildCommand: "true"
     startCommand: node server.mjs
     healthCheckPath: /_ponte/saude
+    envVars:
+      - key: TOPICO
+        sync: false

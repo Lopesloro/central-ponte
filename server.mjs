@@ -2,13 +2,14 @@
 import http from 'node:http'
 import {randomUUID,verify} from 'node:crypto'
 import config from './config.json' with {type:'json'}
-const {PUBLICA:publica=config.publica,TOPICO:topico=config.topico,AVISOS='https://ntfy.sh',PORT=10000,ESPERA='55000'}=process.env
+const {PUBLICA:publica=config.publica,TOPICO:topico,AVISOS='https://ntfy.sh',PORT=10000,ESPERA='55000'}=process.env
 // Só o Mac tem a chave privada. A assinatura vale um minuto e só para a rota assinada.
 const doMac=req=>{
  const t=req.headers['x-hora']||'',a=req.headers['x-assinatura']||''
  if(!(Math.abs(Date.now()-Number(t))<60000))return false
  try{return verify(null,Buffer.from(req.url+' '+t),publica,Buffer.from(a,'base64'))}catch{return false}
 }
+if(!topico)throw Error('Defina TOPICO')
 const fila=[],abertos=new Map();let ouvinte=null,vistoEm=0,avisadoEm=0
 const seguro={'cache-control':'no-store','x-robots-tag':'noindex, nofollow','x-content-type-options':'nosniff'}
 const pagina=t=>'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Central da Agência</title><body style="font:16px/1.6 system-ui;max-width:34rem;margin:15vh auto;padding:0 20px"><h1 style="font-size:22px">'+t+'</h1><p>Confira se o Mac está ligado e com internet. Depois, atualize a página.</p></body></html>'
